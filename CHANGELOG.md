@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.6.0 - 2026-11-29
+
+Run the module migration when upgrading (chain V2). It is additive, and it is needed even where guest requests stay off.
+
+### Added
+
+- **Requests without an account (opt-in, off by default).** Turn on **Requests without an account** in customer support settings (`customer_support_allow_anonymous_requests`). Visitors can then file a request with their name and email at `/support/request`, and follow and reply to it through an emailed, signed link at `/support/requests/:token`. The link expires after 30 days by default (`config :phoenix_kit_customer_support, guest_link_max_age:`). A request stays hidden from staff lists and counts until its email is confirmed by opening the link. Staff replies email the guest a fresh link, and the request page can email fresh links for every open request of an address. Internal notes never reach the guest. See `PhoenixKitCustomerSupport.GuestRequests`.
+- **Spam controls for guest requests:** a honeypot field, per-address and per-network hourly rate limits on core's limiter (`:guest_rate_limit`), and an optional host check hook, for example a captcha (`:guest_request_check`). A limiter or hook that fails refuses the request.
+- **Migration chain V2:** nullable `guest_name`, `guest_email` and `guest_verified_at` on `phoenix_kit_tickets`, an index on `lower(guest_email)`, and nullable `phoenix_kit_ticket_comments.user_uuid` for guest replies. `ExpectedSchema` describes the new objects.
+- `test/csp_inline_tags_test.exs` guards against inline `<script>`, `<style>` and inline event handlers, so the module works under a nonce-only Content-Security-Policy. The guest pages carry core's CSP nonce session where core provides it.
+
+### Changed
+
+- **The core floor is raised to `>= 3.5.0 and < 4.0.0`,** the ecosystem-wide minimum.
+- Staff ticket search also matches a guest request's email and name.
+
+### Fixed
+
+- Ticket broadcasts no longer fail for a ticket without a user.
+- `create_ticket` now broadcasts the ticket with the associations the staff list reads.
+- Comment broadcasts are sent after the transaction commits.
+- A bulk update sent to a user's personal topic now contains only that user's tickets.
+
 ## 0.5.0 - 2026-10-27
 
 ### Changed
