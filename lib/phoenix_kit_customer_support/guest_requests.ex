@@ -114,6 +114,7 @@ defmodule PhoenixKitCustomerSupport.GuestRequests do
   """
   @spec submit(map(), keyword()) :: {:ok, Ticket.t() | :discarded} | {:error, submit_error()}
   def submit(params, opts \\ []) when is_map(params) do
+    params = sanitize(params)
     peer_ip = Keyword.get(opts, :peer_ip)
 
     cond do
@@ -137,7 +138,7 @@ defmodule PhoenixKitCustomerSupport.GuestRequests do
   @doc "Empty changeset for the guest form."
   @spec change_request(map()) :: Ecto.Changeset.t()
   def change_request(params \\ %{}) do
-    Ticket.guest_changeset(%Ticket{}, Map.put(params, "status", "open"))
+    Ticket.guest_changeset(%Ticket{}, params |> sanitize() |> Map.put("status", "open"))
   end
 
   defp validate_request(params) do
@@ -304,6 +305,7 @@ defmodule PhoenixKitCustomerSupport.GuestRequests do
   end
 
   defp do_reply(ticket, params, opts) do
+    params = sanitize(params)
     peer_ip = Keyword.get(opts, :peer_ip)
 
     cond do
@@ -396,7 +398,7 @@ defmodule PhoenixKitCustomerSupport.GuestRequests do
           :ok | {:error, :disabled | :rate_limited | :rejected}
   def resend_links(email, opts \\ []) when is_binary(email) do
     peer_ip = Keyword.get(opts, :peer_ip)
-    email = email |> String.trim() |> String.downcase()
+    email = email |> strip_null_bytes() |> String.trim() |> String.downcase()
 
     cond do
       not enabled?() ->
@@ -429,6 +431,20 @@ defmodule PhoenixKitCustomerSupport.GuestRequests do
   end
 
   # ── internals ─────────────────────────────────────────────────────────
+
+  # PostgreSQL rejects a NUL byte in text, so one from the public form would
+  # raise from the insert (crashing the page) instead of being stored. Valid
+  # UTF-8, so nothing upstream drops it: strip it at this boundary.
+  defp sanitize(params) when is_map(params) do
+    Map.new(params, fn
+      {key, value} when is_binary(value) -> {key, strip_null_bytes(value)}
+      pair -> pair
+    end)
+  end
+
+  defp sanitize(params), do: params
+
+  defp strip_null_bytes(value), do: String.replace(value, "\0", "")
 
   defp honeypot_filled?(params) do
     case Map.get(params, @honeypot) do

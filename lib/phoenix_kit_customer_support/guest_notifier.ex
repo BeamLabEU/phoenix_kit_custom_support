@@ -48,7 +48,7 @@ defmodule PhoenixKitCustomerSupport.GuestNotifier do
     with_locale(ticket, fn ->
       deliver(
         ticket.guest_email,
-        gettext("New reply to your support request: %{title}", title: ticket.title),
+        gettext("New reply to your support request: %{title}", title: one_line(ticket.title)),
         greeting(ticket) <>
           "\n\n" <>
           gettext("There is a new reply to your request. Read it and answer here:") <>
@@ -82,6 +82,10 @@ defmodule PhoenixKitCustomerSupport.GuestNotifier do
   defp link_label(%Ticket{guest_verified_at: %DateTime{}, title: title}), do: title
   defp link_label(_ticket), do: gettext("Unconfirmed request")
 
+  # A subject is one header line: a line break in the title (a crafted form
+  # submission can carry one) must not reach it.
+  defp one_line(text), do: text |> String.replace(~r/[\r\n]+/, " ") |> String.trim()
+
   defp greeting(%Ticket{guest_name: name}) when is_binary(name) and name != "",
     do: gettext("Hello %{name},", name: name)
 
@@ -105,8 +109,12 @@ defmodule PhoenixKitCustomerSupport.GuestNotifier do
   defp with_locale(_ticket, fun), do: fun.()
 
   defp deliver(to, subject, body) do
-    from_email = PhoenixKit.Settings.get_setting("from_email", "noreply@localhost")
-    from_name = PhoenixKit.Settings.get_setting("from_name", "Support")
+    # Core's effective sender (Settings, then `config :phoenix_kit,
+    # from_email:` / `from_name:`, then its default), the one every core
+    # mail uses: reading only the setting sent from `noreply@localhost` on a
+    # host that configures its sender in config.
+    from_email = PhoenixKit.Mailer.get_from_email()
+    from_name = PhoenixKit.Mailer.get_from_name()
 
     email =
       Swoosh.Email.new()

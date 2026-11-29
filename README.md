@@ -65,6 +65,8 @@ User-facing routes are registered by `PhoenixKitWeb.Integration` in the core lib
 
 With customer support enabled, turn on **Requests without an account** in customer support settings. Guests file at `/support/request`. Opening the emailed link verifies the address and makes the ticket visible in the staff queue. The same link opens the public conversation at `/support/requests/:token`. Links expire after 30 days by default. Guests can request fresh links from the submission page.
 
+A guest link is a bearer credential carried in the URL path: anything that records request paths (access logs, Phoenix's own request log, an error tracker) holds working links until they expire. Keep those logs as private as the tickets, or shorten `:guest_link_max_age`.
+
 ## Settings
 
 The following settings keys control this module's behaviour. They are managed via the admin Settings UI (`/admin/settings/customer-support`) or directly via `PhoenixKit.Settings`.

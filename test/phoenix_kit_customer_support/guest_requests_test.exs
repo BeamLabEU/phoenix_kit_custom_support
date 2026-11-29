@@ -143,6 +143,23 @@ defmodule PhoenixKitCustomerSupport.GuestRequestsTest do
       assert {:ok, %Ticket{}} = GuestRequests.submit(params)
     end
 
+    test "NUL bytes from the form are dropped instead of failing the insert" do
+      params = unique_params(%{"guest_name" => "Ma\0ri", "title" => "Lost\0 order"})
+      assert {:ok, %Ticket{} = ticket} = GuestRequests.submit(params)
+      assert ticket.guest_name == "Mari"
+      assert ticket.title == "Lost order"
+    end
+
+    test "staff search finds a guest request by its email and name" do
+      {:ok, ticket} = GuestRequests.submit(unique_params(%{"guest_name" => "Zebulon Quill"}))
+      {:ok, _} = GuestRequests.verify(ticket)
+
+      for term <- [ticket.guest_email, "zebulon"] do
+        assert [found] = PhoenixKitCustomerSupport.list_tickets(search: term)
+        assert found.uuid == ticket.uuid
+      end
+    end
+
     test "the description is bounded" do
       assert {:error, %Ecto.Changeset{} = cs} =
                GuestRequests.submit(
@@ -363,6 +380,12 @@ defmodule PhoenixKitCustomerSupport.GuestRequestsTest do
       assert [%{content: "Any news?"}] = GuestRequests.list_comments(ticket)
     end
 
+    test "a NUL byte in a reply is dropped instead of failing the insert" do
+      {:ok, ticket} = GuestRequests.submit(unique_params())
+      assert {:ok, comment} = GuestRequests.reply(ticket, %{"content" => "Any\0 news?"})
+      assert comment.content == "Any news?"
+    end
+
     test "a closed ticket takes no reply; an empty one is a changeset error" do
       {:ok, ticket} = GuestRequests.submit(unique_params())
       assert {:error, %Ecto.Changeset{}} = GuestRequests.reply(ticket, %{"content" => ""})
@@ -436,6 +459,40 @@ defmodule PhoenixKitCustomerSupport.GuestRequestsTest do
         assert to == ticket.guest_email
         assert email.text_body =~ "/support/requests/"
         refute email.text_body =~ "Looking"
+        true
+      end)
+    end
+  end
+
+  describe "guest mail" do
+    setup do
+      enable()
+      on_exit(fn -> Application.delete_env(:phoenix_kit, :from_email) end)
+    end
+
+    test "is sent from core's effective sender, including a configured one" do
+      Application.put_env(:phoenix_kit, :from_email, "help@shop.example")
+      {:ok, _} = GuestRequests.submit(unique_params())
+
+      assert_email_sent(fn email ->
+        assert {_name, "help@shop.example"} = email.from
+        true
+      end)
+    end
+
+    test "a line break in the title never reaches the reply subject" do
+      {:ok, ticket} = GuestRequests.submit(unique_params(%{"title" => "Order\r\nBcc: x@y.z"}))
+      assert_email_sent()
+      {:ok, _} = GuestRequests.verify(ticket)
+
+      {:ok, _} =
+        PhoenixKitCustomerSupport.create_comment(ticket.uuid, staff_user().uuid, %{
+          "content" => "On it"
+        })
+
+      assert_email_sent(fn email ->
+        refute email.subject =~ ~r/[\r\n]/
+        assert email.subject =~ "Order Bcc: x@y.z"
         true
       end)
     end

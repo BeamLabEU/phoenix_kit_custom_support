@@ -1128,7 +1128,13 @@ defmodule PhoenixKitCustomerSupport do
 
   defp maybe_search_tickets(query, search) do
     search_pattern = "%#{search}%"
-    where(query, [t], ilike(t.title, ^search_pattern) or ilike(t.description, ^search_pattern))
+    # A guest request has no user to search by: match its name and email.
+    where(
+      query,
+      [t],
+      ilike(t.title, ^search_pattern) or ilike(t.description, ^search_pattern) or
+        ilike(t.guest_email, ^search_pattern) or ilike(t.guest_name, ^search_pattern)
+    )
   end
 
   defp paginate(query, page, per_page) do
